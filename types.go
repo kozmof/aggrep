@@ -19,6 +19,11 @@ func (f Factor) IsValid() bool {
 func (f Factor) String() string { return string(f) }
 
 // SeqFactor is a single tagged value change at a specific time.
+//
+// Value is a float64 and accumulation is performed with ordinary floating-point
+// arithmetic (see Accumulate), so results are subject to rounding error. This is
+// fine for analytics and reporting; for exact monetary sums, scale values to
+// integer minor units (e.g. cents) before use.
 type SeqFactor struct {
 	ID     string
 	Tag    string

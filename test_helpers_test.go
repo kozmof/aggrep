@@ -41,4 +41,3 @@ func makeSeqFactor(t *testing.T, id, tag, timeValue string, value float64, facto
 	}
 	return SeqFactor{ID: id, Tag: tag, Time: mustParseDate(t, timeValue), Value: value, Factor: factor}
 }
-

@@ -1,1 +1,100 @@
 # aggrett
+
+aggrett is a small Go library that turns tagged, time-stamped value changes into
+running totals. It can group those changes into time buckets and break each total
+down by tag.
+
+It has no dependencies. Every function is pure. Functions never mutate their
+inputs and always return new slices, so you can call them concurrently.
+
+## Install
+
+```sh
+go get github.com/kozmof/aggrett
+```
+
+## Concepts
+
+- `SeqFactor` — one change. A `Value` is added (`FactorPlus`) or removed
+  (`FactorMinus`) from a running store at a given `Time`, labelled with a `Tag`
+  and a unique `ID`.
+- `AccumCore` / `Accum` — an accumulated store value at a point in time. `Accum`
+  also carries the tags and a per-tag `Breakdown` for that entry.
+- `TimeGrouping` — a `Step` and an `IntervalType` from seconds to years, used to
+  collapse factors into buckets. Result times are the start of each bucket.
+
+## Quick start
+
+This example builds a short sequence, prints the running total at each change,
+then rolls the same data up by month.
+
+```go
+package main
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/kozmof/aggrett"
+)
+
+func main() {
+	t := func(s string) time.Time {
+		ts, _ := time.Parse(time.RFC3339, s)
+		return ts
+	}
+
+	seq := []aggrett.SeqFactor{
+		{ID: "1", Tag: "salary", Time: t("2026-01-01T09:00:00Z"), Value: 3000, Factor: aggrett.FactorPlus},
+		{ID: "2", Tag: "rent", Time: t("2026-01-03T09:00:00Z"), Value: 1200, Factor: aggrett.FactorMinus},
+		{ID: "3", Tag: "salary", Time: t("2026-02-01T09:00:00Z"), Value: 3000, Factor: aggrett.FactorPlus},
+	}
+
+	// Running total at each exact timestamp.
+	acc, _ := aggrett.AccumulateSequence(seq, 0)
+	for _, a := range acc {
+		fmt.Printf("%s -> %.0f\n", a.GetTime().Format("2006-01-02"), a.GetStore())
+	}
+
+	// Monthly buckets with a per-tag breakdown.
+	byMonth, _ := aggrett.AggregateByInterval(seq, 0, nil, 1, aggrett.IntervalMonths)
+	for _, a := range byMonth {
+		fmt.Printf("%s total=%.0f tags=%v\n",
+			a.GetTime().Format("2006-01"), a.GetStore(), a.Tags)
+	}
+}
+```
+
+## API overview
+
+### Running totals
+
+- `AccumulateSequence`, `AccumulateSequenceByInterval`, `AccumulateSequenceByGrouping`
+- `Aggregate`, `AggregateByInterval`, `AggregateByGrouping` — running totals with a per-bucket tag breakdown
+- `AccumulateByTag`, `AccumulateByTagByInterval`
+
+### Sequence editing
+
+- `InsertFactor`, `RemoveFactor`, `UpdateFactor`, `MergeSequences`, `FindByID`
+- `BuildIndex` / `Index.Lookup` — O(1) lookup by ID, rebuilt after any change
+
+### Tags
+
+- `FilterByTag`, `ExcludeByTag`, `ExtractTags`, `GroupByTag`, `RenameTag`
+
+### Time
+
+- `GenerateTimeSeries`, `CreateCycles`, `SliceByTimeRange`, `AddInterval`
+
+## Notes
+
+- Interval overflow — for `IntervalMonths` and `IntervalYears`, a step that lands
+  on a day the target month does not have is clamped to that month's last day, and
+  the clamped day anchors later steps. See the `AddInterval` doc comment for the
+  exact rule.
+- Floating point — values are `float64` and summed with ordinary floating-point
+  arithmetic. For exact monetary totals, scale to integer minor units such as cents.
+
+## License
+
+See [LICENCE](LICENCE).
