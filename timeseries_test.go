@@ -337,6 +337,25 @@ func TestCreateCycles(t *testing.T) {
 		}
 	})
 
+	t.Run("returns error when genID produces duplicate IDs", func(t *testing.T) {
+		start := mustParseDate(t, "2024-01-01")
+		end := mustParseDate(t, "2024-01-03")
+		alwaysDup := func() string { return "dup-id" }
+
+		if _, err := CreateCycles(start, end, 1, IntervalDays, FactorPlus, 10, "test", alwaysDup); err == nil {
+			t.Fatalf("expected error for duplicate generated IDs")
+		}
+	})
+
+	t.Run("returns error for nil genID", func(t *testing.T) {
+		start := mustParseDate(t, "2024-01-01")
+		end := mustParseDate(t, "2024-01-03")
+
+		if _, err := CreateCycles(start, end, 1, IntervalDays, FactorPlus, 10, "test", nil); err == nil {
+			t.Fatalf("expected error for nil genID")
+		}
+	})
+
 	t.Run("handles month overflow correctly", func(t *testing.T) {
 		idCounter := 0
 		genID := func() string {

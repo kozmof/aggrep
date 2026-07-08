@@ -6,8 +6,8 @@ import (
 )
 
 // InsertFactor appends a new factor without mutating the original slice.
-// Returns an error if factor is invalid or if genID produces an ID that already
-// exists in the sequence.
+// Returns an error if factor is invalid, genID is nil, or genID produces an ID
+// that already exists in the sequence.
 func InsertFactor(
 	sequence []SeqFactor,
 	tag string,
@@ -18,6 +18,9 @@ func InsertFactor(
 ) ([]SeqFactor, error) {
 	if !factor.IsValid() {
 		return nil, fmt.Errorf("invalid factor %q", factor)
+	}
+	if genID == nil {
+		return nil, fmt.Errorf("genID must not be nil")
 	}
 	newID := genID()
 	for _, f := range sequence {
@@ -95,24 +98,20 @@ func FindByID(sequence []SeqFactor, id string) (SeqFactor, bool) {
 	return SeqFactor{}, false
 }
 
-// MergeSequences concatenates two sequences. It returns an error if an ID
-// appears in both sequences: the merged result would break ID uniqueness,
-// which RemoveFactor, UpdateFactor, FindByID, and Index.Lookup rely on.
-// Duplicates within a single input are the caller's responsibility, matching
-// InsertFactor, which only validates the element it adds.
+// MergeSequences concatenates two sequences. It returns an error if the merged
+// result would contain duplicate IDs, which RemoveFactor, UpdateFactor,
+// FindByID, and Index.Lookup rely on.
 func MergeSequences(a, b []SeqFactor) ([]SeqFactor, error) {
-	idsInA := make(map[string]struct{}, len(a))
-	for _, f := range a {
-		idsInA[f.ID] = struct{}{}
-	}
-
 	result := make([]SeqFactor, 0, len(a)+len(b))
-	result = append(result, a...)
-	for _, f := range b {
-		if _, dup := idsInA[f.ID]; dup {
-			return nil, fmt.Errorf("duplicate ID %q: present in both sequences", f.ID)
+	seen := make(map[string]struct{}, len(a)+len(b))
+	for _, seq := range [][]SeqFactor{a, b} {
+		for _, f := range seq {
+			if _, dup := seen[f.ID]; dup {
+				return nil, fmt.Errorf("duplicate ID %q: merged sequence IDs must be unique", f.ID)
+			}
+			seen[f.ID] = struct{}{}
+			result = append(result, f)
 		}
-		result = append(result, f)
 	}
 	return result, nil
 }

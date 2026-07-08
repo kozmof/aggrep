@@ -219,8 +219,8 @@ func SliceByTimeRange(sequence []SeqFactor, start, end time.Time) []SeqFactor {
 }
 
 // CreateCycles creates repeated factors from start to end using a fixed interval.
-// It returns an error if factor is invalid, step is not positive, or intervalType
-// is unknown.
+// It returns an error if factor is invalid, genID is nil, genID produces a
+// duplicate ID, step is not positive, or intervalType is unknown.
 //
 // For IntervalMonths and IntervalYears, overflow clamping applies: a cycle starting
 // on the 31st will drift after the first short month (see AddInterval). This is
@@ -237,14 +237,23 @@ func CreateCycles(
 	if !factor.IsValid() {
 		return nil, fmt.Errorf("invalid factor %q", factor)
 	}
+	if genID == nil {
+		return nil, fmt.Errorf("genID must not be nil")
+	}
 	times, err := GenerateTimeSeries(start, end, step, intervalType)
 	if err != nil {
 		return nil, err
 	}
 	sequence := make([]SeqFactor, 0, len(times))
+	seenIDs := make(map[string]struct{}, len(times))
 	for _, t := range times {
+		id := genID()
+		if _, dup := seenIDs[id]; dup {
+			return nil, fmt.Errorf("duplicate ID %q: ensure genID produces unique values", id)
+		}
+		seenIDs[id] = struct{}{}
 		sequence = append(sequence, SeqFactor{
-			ID:     genID(),
+			ID:     id,
 			Tag:    tag,
 			Value:  value,
 			Factor: factor,

@@ -87,6 +87,7 @@ func main() {
 ### Time
 
 - `GenerateTimeSeries`, `CreateCycles`, `SliceByTimeRange`, `AddInterval`
+  — `CreateCycles` returns an error if its ID generator repeats an ID
 
 ## Notes
 

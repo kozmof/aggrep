@@ -66,6 +66,13 @@ func TestInsertFactor(t *testing.T) {
 			t.Fatalf("expected error for duplicate ID")
 		}
 	})
+
+	t.Run("returns error for nil genID", func(t *testing.T) {
+		_, err := InsertFactor(nil, "food", mustParseDate(t, "2024-02-01"), 50, FactorPlus, nil)
+		if err == nil {
+			t.Fatalf("expected error for nil genID")
+		}
+	})
 }
 
 func TestRemoveFactor(t *testing.T) {
@@ -215,6 +222,28 @@ func TestMergeSequences(t *testing.T) {
 		_, err := MergeSequences(a, b)
 		if err == nil {
 			t.Fatalf("expected error for duplicate ID across sequences")
+		}
+	})
+
+	t.Run("returns error when the first sequence contains duplicate IDs", func(t *testing.T) {
+		a := []SeqFactor{
+			makeSeqFactor(t, "dup", "rent", "2024-01-01", 100, ""),
+			makeSeqFactor(t, "dup", "food", "2024-02-01", 50, ""),
+		}
+		_, err := MergeSequences(a, nil)
+		if err == nil {
+			t.Fatalf("expected error for duplicate ID in first sequence")
+		}
+	})
+
+	t.Run("returns error when the second sequence contains duplicate IDs", func(t *testing.T) {
+		b := []SeqFactor{
+			makeSeqFactor(t, "dup", "rent", "2024-01-01", 100, ""),
+			makeSeqFactor(t, "dup", "food", "2024-02-01", 50, ""),
+		}
+		_, err := MergeSequences(nil, b)
+		if err == nil {
+			t.Fatalf("expected error for duplicate ID in second sequence")
 		}
 	})
 }
