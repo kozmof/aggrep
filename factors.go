@@ -19,10 +19,16 @@ func InsertFactor(
 	if !factor.IsValid() {
 		return nil, fmt.Errorf("invalid factor %q", factor)
 	}
+	if !isFiniteFloat64(value) {
+		return nil, fmt.Errorf("value must be finite: %v", value)
+	}
 	if genID == nil {
 		return nil, fmt.Errorf("genID must not be nil")
 	}
 	newID := genID()
+	if newID == "" {
+		return nil, fmt.Errorf("genID must not produce an empty ID")
+	}
 	for _, f := range sequence {
 		if f.ID == newID {
 			return nil, fmt.Errorf("duplicate ID %q: ensure genID produces unique values", newID)
@@ -61,6 +67,9 @@ type SeqFactorUpdate struct {
 func UpdateFactor(sequence []SeqFactor, id string, fields SeqFactorUpdate) ([]SeqFactor, error) {
 	if fields.Factor != nil && !fields.Factor.IsValid() {
 		return nil, fmt.Errorf("invalid factor %q", *fields.Factor)
+	}
+	if fields.Value != nil && !isFiniteFloat64(*fields.Value) {
+		return nil, fmt.Errorf("value must be finite: %v", *fields.Value)
 	}
 	result := make([]SeqFactor, 0, len(sequence))
 	for _, f := range sequence {
@@ -106,6 +115,9 @@ func MergeSequences(a, b []SeqFactor) ([]SeqFactor, error) {
 	seen := make(map[string]struct{}, len(a)+len(b))
 	for _, seq := range [][]SeqFactor{a, b} {
 		for _, f := range seq {
+			if err := validateSeqFactor(f); err != nil {
+				return nil, fmt.Errorf("invalid factor %q: %w", f.ID, err)
+			}
 			if _, dup := seen[f.ID]; dup {
 				return nil, fmt.Errorf("duplicate ID %q: merged sequence IDs must be unique", f.ID)
 			}

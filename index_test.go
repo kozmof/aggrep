@@ -73,3 +73,30 @@ func TestBuildIndex(t *testing.T) {
 		}
 	})
 }
+
+func TestBuildIndexStrict(t *testing.T) {
+	t.Run("builds index for valid sequence", func(t *testing.T) {
+		seq := []SeqFactor{
+			makeSeqFactor(t, "a", "rent", "2024-01-01", 100, ""),
+			makeSeqFactor(t, "b", "food", "2024-01-02", 50, ""),
+		}
+		idx, err := BuildIndexStrict(seq)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		f, ok := idx.Lookup(seq, "b")
+		if !ok || f.ID != "b" {
+			t.Fatalf("unexpected lookup result ok=%v factor=%#v", ok, f)
+		}
+	})
+
+	t.Run("returns error for duplicate IDs", func(t *testing.T) {
+		seq := []SeqFactor{
+			makeSeqFactor(t, "dup", "rent", "2024-01-01", 100, ""),
+			makeSeqFactor(t, "dup", "food", "2024-01-02", 50, ""),
+		}
+		if _, err := BuildIndexStrict(seq); err == nil {
+			t.Fatalf("expected error for duplicate IDs")
+		}
+	})
+}

@@ -10,13 +10,22 @@ type Index struct {
 }
 
 // BuildIndex constructs an Index from sequence. If duplicate IDs exist, the last
-// occurrence wins.
+// occurrence wins. Use BuildIndexStrict for externally sourced data where duplicate
+// IDs should be rejected.
 func BuildIndex(sequence []SeqFactor) Index {
 	m := make(map[string]int, len(sequence))
 	for i, f := range sequence {
 		m[f.ID] = i
 	}
 	return Index{m: m}
+}
+
+// BuildIndexStrict validates sequence before constructing an Index.
+func BuildIndexStrict(sequence []SeqFactor) (Index, error) {
+	if err := ValidateSequence(sequence); err != nil {
+		return Index{}, err
+	}
+	return BuildIndex(sequence), nil
 }
 
 // Lookup returns the SeqFactor at the indexed position and true if the ID is found,

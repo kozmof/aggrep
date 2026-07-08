@@ -2,6 +2,7 @@ package aggrett
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 )
@@ -58,6 +59,13 @@ func TestInsertFactor(t *testing.T) {
 		}
 	})
 
+	t.Run("returns error for non-finite value", func(t *testing.T) {
+		_, err := InsertFactor(nil, "salary", mustParseDate(t, "2024-03-01"), math.NaN(), FactorPlus, mockGenID)
+		if err == nil {
+			t.Fatalf("expected error for non-finite value")
+		}
+	})
+
 	t.Run("returns error when genID produces a duplicate ID", func(t *testing.T) {
 		seq := []SeqFactor{makeSeqFactor(t, "dup-id", "rent", "2024-01-01", 100, "")}
 		alwaysDup := func() string { return "dup-id" }
@@ -71,6 +79,13 @@ func TestInsertFactor(t *testing.T) {
 		_, err := InsertFactor(nil, "food", mustParseDate(t, "2024-02-01"), 50, FactorPlus, nil)
 		if err == nil {
 			t.Fatalf("expected error for nil genID")
+		}
+	})
+
+	t.Run("returns error when genID produces an empty ID", func(t *testing.T) {
+		_, err := InsertFactor(nil, "food", mustParseDate(t, "2024-02-01"), 50, FactorPlus, func() string { return "" })
+		if err == nil {
+			t.Fatalf("expected error for empty generated ID")
 		}
 	})
 }
@@ -176,6 +191,13 @@ func TestUpdateFactor(t *testing.T) {
 			t.Fatalf("expected error for invalid factor")
 		}
 	})
+
+	t.Run("returns error for non-finite value", func(t *testing.T) {
+		_, err := UpdateFactor(seq, "a", SeqFactorUpdate{Value: floatPtr(math.Inf(1))})
+		if err == nil {
+			t.Fatalf("expected error for non-finite value")
+		}
+	})
 }
 
 func TestMergeSequences(t *testing.T) {
@@ -244,6 +266,14 @@ func TestMergeSequences(t *testing.T) {
 		_, err := MergeSequences(nil, b)
 		if err == nil {
 			t.Fatalf("expected error for duplicate ID in second sequence")
+		}
+	})
+
+	t.Run("returns error when either sequence contains invalid factors", func(t *testing.T) {
+		a := []SeqFactor{{ID: "bad", Tag: "rent", Time: mustParseDate(t, "2024-01-01"), Value: 100, Factor: Factor("bad")}}
+		_, err := MergeSequences(a, nil)
+		if err == nil {
+			t.Fatalf("expected error for invalid factor")
 		}
 	})
 }

@@ -18,6 +18,15 @@ const (
 	IntervalYears   IntervalType = "years"
 )
 
+// MaxGeneratedTimeSeriesPoints is the default safety limit for APIs that
+// allocate complete time series in memory.
+const MaxGeneratedTimeSeriesPoints = 1_000_000
+
+const (
+	maxInt64 = int64(1<<63 - 1)
+	minInt64 = -1 << 63
+)
+
 // String implements fmt.Stringer.
 func (t IntervalType) String() string { return string(t) }
 
@@ -59,15 +68,19 @@ func (g TimeGrouping) validate() error {
 func AddInterval(date time.Time, step int, intervalType IntervalType) (time.Time, error) {
 	switch intervalType {
 	case IntervalSeconds:
-		return date.Add(time.Duration(step) * time.Second), nil
+		return addDurationInterval(date, step, time.Second, intervalType)
 	case IntervalMinutes:
-		return date.Add(time.Duration(step) * time.Minute), nil
+		return addDurationInterval(date, step, time.Minute, intervalType)
 	case IntervalHours:
-		return date.Add(time.Duration(step) * time.Hour), nil
+		return addDurationInterval(date, step, time.Hour, intervalType)
 	case IntervalDays:
 		return date.AddDate(0, 0, step), nil
 	case IntervalWeeks:
-		return date.AddDate(0, 0, step*7), nil
+		days, err := weekStepDays(step)
+		if err != nil {
+			return time.Time{}, err
+		}
+		return date.AddDate(0, 0, days), nil
 	case IntervalMonths:
 		return addMonthsWithOverflowClamp(date, step), nil
 	case IntervalYears:
@@ -76,6 +89,38 @@ func AddInterval(date time.Time, step int, intervalType IntervalType) (time.Time
 		return time.Time{}, fmt.Errorf("unknown interval type: %q", intervalType)
 	}
 }
+
+func addDurationInterval(date time.Time, step int, unit time.Duration, intervalType IntervalType) (time.Time, error) {
+	duration, err := durationForStep(step, unit, intervalType)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return date.Add(duration), nil
+}
+
+func durationForStep(step int, unit time.Duration, intervalType IntervalType) (time.Duration, error) {
+	s := int64(step)
+	u := int64(unit)
+	if s > 0 && s > maxInt64/u {
+		return 0, fmt.Errorf("interval step %d %s overflows time.Duration", step, intervalType)
+	}
+	if s < 0 && s < minInt64/u {
+		return 0, fmt.Errorf("interval step %d %s overflows time.Duration", step, intervalType)
+	}
+	return time.Duration(s * u), nil
+}
+
+func weekStepDays(step int) (int, error) {
+	const daysPerWeek = 7
+	if step > maxIntValue()/daysPerWeek || step < minIntValue()/daysPerWeek {
+		return 0, fmt.Errorf("interval step %d weeks overflows day count", step)
+	}
+	return step * daysPerWeek, nil
+}
+
+func maxIntValue() int { return int(^uint(0) >> 1) }
+
+func minIntValue() int { return -maxIntValue() - 1 }
 
 // bucketStart returns the start of the bucket that date falls into for the given grouping.
 //
@@ -183,24 +228,42 @@ func lastDayOfPreviousMonth(date time.Time) time.Time {
 
 // GenerateTimeSeries creates a series of times from start to end (inclusive) advancing
 // by step intervalType units at each step. It returns an error if step is not
-// positive or intervalType is unknown; a non-positive step would never advance
-// past end and the series would grow without bound.
+// positive, intervalType is unknown, the interval fails to advance, or the
+// generated series would exceed MaxGeneratedTimeSeriesPoints.
 //
-// The result slice cannot be pre-allocated: month and year intervals use overflow
-// clamping, so consecutive steps may land on the same date, making the final count
-// unknowable without iterating.
+// The result slice is built iteratively because month and year intervals use
+// overflow clamping, so the final count is checked as the series advances.
 func GenerateTimeSeries(start, end time.Time, step int, intervalType IntervalType) ([]time.Time, error) {
+	return GenerateTimeSeriesWithLimit(start, end, step, intervalType, MaxGeneratedTimeSeriesPoints)
+}
+
+// GenerateTimeSeriesWithLimit is like GenerateTimeSeries, but maxPoints controls
+// the maximum number of times that may be allocated.
+func GenerateTimeSeriesWithLimit(start, end time.Time, step int, intervalType IntervalType, maxPoints int) ([]time.Time, error) {
 	grouping := TimeGrouping{Step: step, IntervalType: intervalType}
 	if err := grouping.validate(); err != nil {
 		return nil, err
 	}
+	if maxPoints <= 0 {
+		return nil, fmt.Errorf("maxPoints must be positive: %d", maxPoints)
+	}
+
 	series := make([]time.Time, 0)
 	current := start
 	for !current.After(end) {
+		if len(series) == maxPoints {
+			return nil, fmt.Errorf("time series exceeds maximum of %d points", maxPoints)
+		}
 		series = append(series, current)
+		if !current.Before(end) {
+			break
+		}
 		next, err := AddInterval(current, step, intervalType)
 		if err != nil {
 			return nil, err
+		}
+		if !next.After(current) {
+			return nil, fmt.Errorf("interval did not advance time: current=%s next=%s", current.Format(time.RFC3339Nano), next.Format(time.RFC3339Nano))
 		}
 		current = next
 	}
@@ -234,13 +297,31 @@ func CreateCycles(
 	tag string,
 	genID func() string,
 ) ([]SeqFactor, error) {
+	return CreateCyclesWithLimit(start, end, step, intervalType, factor, value, tag, genID, MaxGeneratedTimeSeriesPoints)
+}
+
+// CreateCyclesWithLimit is like CreateCycles, but maxPoints controls the maximum
+// number of repeated factors that may be allocated.
+func CreateCyclesWithLimit(
+	start, end time.Time,
+	step int,
+	intervalType IntervalType,
+	factor Factor,
+	value float64,
+	tag string,
+	genID func() string,
+	maxPoints int,
+) ([]SeqFactor, error) {
 	if !factor.IsValid() {
 		return nil, fmt.Errorf("invalid factor %q", factor)
+	}
+	if !isFiniteFloat64(value) {
+		return nil, fmt.Errorf("value must be finite: %v", value)
 	}
 	if genID == nil {
 		return nil, fmt.Errorf("genID must not be nil")
 	}
-	times, err := GenerateTimeSeries(start, end, step, intervalType)
+	times, err := GenerateTimeSeriesWithLimit(start, end, step, intervalType, maxPoints)
 	if err != nil {
 		return nil, err
 	}
@@ -248,6 +329,9 @@ func CreateCycles(
 	seenIDs := make(map[string]struct{}, len(times))
 	for _, t := range times {
 		id := genID()
+		if id == "" {
+			return nil, fmt.Errorf("genID must not produce an empty ID")
+		}
 		if _, dup := seenIDs[id]; dup {
 			return nil, fmt.Errorf("duplicate ID %q: ensure genID produces unique values", id)
 		}

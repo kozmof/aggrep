@@ -2,6 +2,7 @@ package aggrett
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 )
@@ -73,6 +74,24 @@ func TestAddInterval(t *testing.T) {
 			t.Fatal("expected error for unknown interval type, got nil")
 		}
 	})
+
+	t.Run("returns error when duration step overflows", func(t *testing.T) {
+		limit := maxInt64/int64(time.Second) + 1
+		if int64(maxIntValue()) < limit {
+			t.Skip("int size cannot represent overflowing second step")
+		}
+		date := mustParseDate(t, "2024-01-01")
+		if _, err := AddInterval(date, int(limit), IntervalSeconds); err == nil {
+			t.Fatal("expected error for overflowing duration step, got nil")
+		}
+	})
+
+	t.Run("returns error when week step overflows day count", func(t *testing.T) {
+		date := mustParseDate(t, "2024-01-01")
+		if _, err := AddInterval(date, maxIntValue()/7+1, IntervalWeeks); err == nil {
+			t.Fatal("expected error for overflowing week step, got nil")
+		}
+	})
 }
 
 func TestGenerateTimeSeries(t *testing.T) {
@@ -135,6 +154,22 @@ func TestGenerateTimeSeries(t *testing.T) {
 		end := mustParseDate(t, "2024-01-03")
 		if _, err := GenerateTimeSeries(start, end, 1, IntervalType("fortnights")); err == nil {
 			t.Fatal("expected error for unknown interval type, got nil")
+		}
+	})
+
+	t.Run("returns error when maxPoints is not positive", func(t *testing.T) {
+		start := mustParseDate(t, "2024-01-01")
+		end := mustParseDate(t, "2024-01-03")
+		if _, err := GenerateTimeSeriesWithLimit(start, end, 1, IntervalDays, 0); err == nil {
+			t.Fatal("expected error for maxPoints=0, got nil")
+		}
+	})
+
+	t.Run("returns error when series exceeds maxPoints", func(t *testing.T) {
+		start := mustParseDate(t, "2024-01-01")
+		end := mustParseDate(t, "2024-01-03")
+		if _, err := GenerateTimeSeriesWithLimit(start, end, 1, IntervalDays, 2); err == nil {
+			t.Fatal("expected error for series above maxPoints, got nil")
 		}
 	})
 }
@@ -410,6 +445,35 @@ func TestCreateCycles(t *testing.T) {
 		end := mustParseDate(t, "2024-01-03")
 		if _, err := CreateCycles(start, end, 1, IntervalDays, Factor("multiply"), 10, "test", mockGenID); err == nil {
 			t.Fatal("expected error for invalid factor, got nil")
+		}
+	})
+
+	t.Run("returns error for non-finite value", func(t *testing.T) {
+		start := mustParseDate(t, "2024-01-01")
+		end := mustParseDate(t, "2024-01-03")
+		if _, err := CreateCycles(start, end, 1, IntervalDays, FactorPlus, math.Inf(1), "test", mockGenID); err == nil {
+			t.Fatal("expected error for non-finite value, got nil")
+		}
+	})
+
+	t.Run("returns error when genID produces an empty ID", func(t *testing.T) {
+		start := mustParseDate(t, "2024-01-01")
+		end := mustParseDate(t, "2024-01-03")
+		if _, err := CreateCycles(start, end, 1, IntervalDays, FactorPlus, 10, "test", func() string { return "" }); err == nil {
+			t.Fatal("expected error for empty generated ID, got nil")
+		}
+	})
+
+	t.Run("returns error when cycles exceed maxPoints", func(t *testing.T) {
+		start := mustParseDate(t, "2024-01-01")
+		end := mustParseDate(t, "2024-01-03")
+		idCounter := 0
+		genID := func() string {
+			idCounter++
+			return fmt.Sprintf("id-%d", idCounter)
+		}
+		if _, err := CreateCyclesWithLimit(start, end, 1, IntervalDays, FactorPlus, 10, "test", genID, 2); err == nil {
+			t.Fatal("expected error for cycles above maxPoints, got nil")
 		}
 	})
 }

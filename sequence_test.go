@@ -1,6 +1,9 @@
 package aggrett
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestAccumulate(t *testing.T) {
 	t.Run("adds value with plus factor", func(t *testing.T) {
@@ -56,6 +59,15 @@ func TestAccumulate(t *testing.T) {
 		_, err := Accumulate(Factor("bad"), 10, 5)
 		if err == nil {
 			t.Fatalf("expected error for unknown factor")
+		}
+	})
+
+	t.Run("returns error for non-finite inputs", func(t *testing.T) {
+		if _, err := Accumulate(FactorPlus, math.NaN(), 5); err == nil {
+			t.Fatalf("expected error for non-finite previous value")
+		}
+		if _, err := Accumulate(FactorPlus, 10, math.Inf(1)); err == nil {
+			t.Fatalf("expected error for non-finite value")
 		}
 	})
 }

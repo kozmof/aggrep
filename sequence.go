@@ -13,6 +13,12 @@ type timeGroup struct {
 
 // Accumulate applies a factor to a previous value.
 func Accumulate(factor Factor, prevValue, value float64) (float64, error) {
+	if !isFiniteFloat64(prevValue) {
+		return 0, fmt.Errorf("previous value must be finite: %v", prevValue)
+	}
+	if !isFiniteFloat64(value) {
+		return 0, fmt.Errorf("value must be finite: %v", value)
+	}
 	switch factor {
 	case FactorPlus:
 		return prevValue + value, nil

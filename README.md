@@ -4,8 +4,11 @@ aggrett is a small Go library that turns tagged, time-stamped value changes into
 running totals. It can group those changes into time buckets and break each total
 down by tag.
 
-It has no dependencies. Every function is pure. Functions never mutate their
-inputs and always return new slices, so you can call them concurrently.
+It has no dependencies. Functions never mutate their input slices and return new
+slices for sequence edits, so they are safe to call concurrently as long as
+callers do not mutate shared inputs during a call. Callback-based APIs such as
+`CreateCycles` also depend on the caller-provided callback being safe for the
+way it is used.
 
 ## Install
 
@@ -78,7 +81,10 @@ func main() {
 - `InsertFactor`, `RemoveFactor`, `UpdateFactor`, `MergeSequences`, `FindByID`
   — `InsertFactor` and `MergeSequences` return an error rather than produce a
   sequence with duplicate IDs
-- `BuildIndex` / `Index.Lookup` — O(1) lookup by ID, rebuilt after any change
+- `ValidateSequence` — checks externally sourced data for valid factors, finite
+  values, non-empty IDs, and duplicate IDs
+- `BuildIndex` / `BuildIndexStrict` / `Index.Lookup` — O(1) lookup by ID,
+  rebuilt after any change
 
 ### Tags
 
@@ -86,7 +92,8 @@ func main() {
 
 ### Time
 
-- `GenerateTimeSeries`, `CreateCycles`, `SliceByTimeRange`, `AddInterval`
+- `GenerateTimeSeries`, `GenerateTimeSeriesWithLimit`, `CreateCycles`,
+  `CreateCyclesWithLimit`, `SliceByTimeRange`, `AddInterval`
   — `CreateCycles` returns an error if its ID generator repeats an ID
 
 ## Notes
@@ -103,6 +110,11 @@ func main() {
   final bucket before each restart.
 - Floating point — values are `float64` and summed with ordinary floating-point
   arithmetic. For exact monetary totals, scale to integer minor units such as cents.
+- Generated series limits — allocation-based APIs cap generated points at
+  `MaxGeneratedTimeSeriesPoints` by default. Use the `WithLimit` variants to set
+  a smaller per-call cap.
+- External data — if data comes from storage, APIs, or user input, run
+  `ValidateSequence` before indexing or relying on unique IDs.
 
 ## License
 
