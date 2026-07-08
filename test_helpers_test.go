@@ -34,6 +34,42 @@ func floatPtr(v float64) *float64 { return &v }
 
 func factorPtr(v Factor) *Factor { return &v }
 
+func mustAddInterval(t *testing.T, date time.Time, step int, intervalType IntervalType) time.Time {
+	t.Helper()
+	result, err := AddInterval(date, step, intervalType)
+	if err != nil {
+		t.Fatalf("AddInterval failed: %v", err)
+	}
+	return result
+}
+
+func mustGenerateTimeSeries(t *testing.T, start, end time.Time, step int, intervalType IntervalType) []time.Time {
+	t.Helper()
+	result, err := GenerateTimeSeries(start, end, step, intervalType)
+	if err != nil {
+		t.Fatalf("GenerateTimeSeries failed: %v", err)
+	}
+	return result
+}
+
+func mustCreateCycles(
+	t *testing.T,
+	start, end time.Time,
+	step int,
+	intervalType IntervalType,
+	factor Factor,
+	value float64,
+	tag string,
+	genID func() string,
+) []SeqFactor {
+	t.Helper()
+	result, err := CreateCycles(start, end, step, intervalType, factor, value, tag, genID)
+	if err != nil {
+		t.Fatalf("CreateCycles failed: %v", err)
+	}
+	return result
+}
+
 func makeSeqFactor(t *testing.T, id, tag, timeValue string, value float64, factor Factor) SeqFactor {
 	t.Helper()
 	if factor == "" {

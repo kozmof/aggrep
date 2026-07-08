@@ -48,31 +48,32 @@ func (g TimeGrouping) validate() error {
 	return nil
 }
 
-// AddInterval adds step units of intervalType to date.
+// AddInterval adds step units of intervalType to date. It returns an error if
+// intervalType is not a known IntervalType.
 //
 // For IntervalMonths and IntervalYears, overflow is clamped to the last day of the
 // target month using JS-like semantics: if the source day does not exist in the
 // target month, the result is the last valid day of that month. The clamped day
 // becomes the anchor for subsequent steps, so monthly cycles starting on the 31st
 // will drift permanently (e.g. Jan-31 → Feb-29 → Mar-29, not Mar-31).
-func AddInterval(date time.Time, step int, intervalType IntervalType) time.Time {
+func AddInterval(date time.Time, step int, intervalType IntervalType) (time.Time, error) {
 	switch intervalType {
 	case IntervalSeconds:
-		return date.Add(time.Duration(step) * time.Second)
+		return date.Add(time.Duration(step) * time.Second), nil
 	case IntervalMinutes:
-		return date.Add(time.Duration(step) * time.Minute)
+		return date.Add(time.Duration(step) * time.Minute), nil
 	case IntervalHours:
-		return date.Add(time.Duration(step) * time.Hour)
+		return date.Add(time.Duration(step) * time.Hour), nil
 	case IntervalDays:
-		return date.AddDate(0, 0, step)
+		return date.AddDate(0, 0, step), nil
 	case IntervalWeeks:
-		return date.AddDate(0, 0, step*7)
+		return date.AddDate(0, 0, step*7), nil
 	case IntervalMonths:
-		return addMonthsWithOverflowClamp(date, step)
+		return addMonthsWithOverflowClamp(date, step), nil
 	case IntervalYears:
-		return addYearsWithOverflowClamp(date, step)
+		return addYearsWithOverflowClamp(date, step), nil
 	default:
-		panic("unknown interval type")
+		return time.Time{}, fmt.Errorf("unknown interval type: %q", intervalType)
 	}
 }
 
@@ -181,19 +182,29 @@ func lastDayOfPreviousMonth(date time.Time) time.Time {
 }
 
 // GenerateTimeSeries creates a series of times from start to end (inclusive) advancing
-// by step intervalType units at each step.
+// by step intervalType units at each step. It returns an error if step is not
+// positive or intervalType is unknown; a non-positive step would never advance
+// past end and the series would grow without bound.
 //
 // The result slice cannot be pre-allocated: month and year intervals use overflow
 // clamping, so consecutive steps may land on the same date, making the final count
 // unknowable without iterating.
-func GenerateTimeSeries(start, end time.Time, step int, intervalType IntervalType) []time.Time {
+func GenerateTimeSeries(start, end time.Time, step int, intervalType IntervalType) ([]time.Time, error) {
+	grouping := TimeGrouping{Step: step, IntervalType: intervalType}
+	if err := grouping.validate(); err != nil {
+		return nil, err
+	}
 	series := make([]time.Time, 0)
 	current := start
 	for !current.After(end) {
 		series = append(series, current)
-		current = AddInterval(current, step, intervalType)
+		next, err := AddInterval(current, step, intervalType)
+		if err != nil {
+			return nil, err
+		}
+		current = next
 	}
-	return series
+	return series, nil
 }
 
 // SliceByTimeRange filters sequence by inclusive time bounds.
@@ -208,6 +219,8 @@ func SliceByTimeRange(sequence []SeqFactor, start, end time.Time) []SeqFactor {
 }
 
 // CreateCycles creates repeated factors from start to end using a fixed interval.
+// It returns an error if factor is invalid, step is not positive, or intervalType
+// is unknown.
 //
 // For IntervalMonths and IntervalYears, overflow clamping applies: a cycle starting
 // on the 31st will drift after the first short month (see AddInterval). This is
@@ -220,8 +233,14 @@ func CreateCycles(
 	value float64,
 	tag string,
 	genID func() string,
-) []SeqFactor {
-	times := GenerateTimeSeries(start, end, step, intervalType)
+) ([]SeqFactor, error) {
+	if !factor.IsValid() {
+		return nil, fmt.Errorf("invalid factor %q", factor)
+	}
+	times, err := GenerateTimeSeries(start, end, step, intervalType)
+	if err != nil {
+		return nil, err
+	}
 	sequence := make([]SeqFactor, 0, len(times))
 	for _, t := range times {
 		sequence = append(sequence, SeqFactor{
@@ -232,5 +251,5 @@ func CreateCycles(
 			Time:   t,
 		})
 	}
-	return sequence
+	return sequence, nil
 }

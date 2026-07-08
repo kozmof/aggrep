@@ -9,62 +9,69 @@ import (
 func TestAddInterval(t *testing.T) {
 	t.Run("adds seconds", func(t *testing.T) {
 		date := mustParseDate(t, "2024-01-01T10:00:00")
-		result := AddInterval(date, 30, IntervalSeconds)
+		result := mustAddInterval(t, date, 30, IntervalSeconds)
 		mustTimeEqual(t, result, mustParseDate(t, "2024-01-01T10:00:30"))
 	})
 
 	t.Run("adds minutes", func(t *testing.T) {
 		date := mustParseDate(t, "2024-01-01T10:00:00")
-		result := AddInterval(date, 15, IntervalMinutes)
+		result := mustAddInterval(t, date, 15, IntervalMinutes)
 		mustTimeEqual(t, result, mustParseDate(t, "2024-01-01T10:15:00"))
 	})
 
 	t.Run("adds hours", func(t *testing.T) {
 		date := mustParseDate(t, "2024-01-01T10:00:00")
-		result := AddInterval(date, 3, IntervalHours)
+		result := mustAddInterval(t, date, 3, IntervalHours)
 		mustTimeEqual(t, result, mustParseDate(t, "2024-01-01T13:00:00"))
 	})
 
 	t.Run("adds days", func(t *testing.T) {
 		date := mustParseDate(t, "2024-01-01")
-		result := AddInterval(date, 5, IntervalDays)
+		result := mustAddInterval(t, date, 5, IntervalDays)
 		mustTimeEqual(t, result, mustParseDate(t, "2024-01-06"))
 	})
 
 	t.Run("adds weeks", func(t *testing.T) {
 		date := mustParseDate(t, "2024-01-01")
-		result := AddInterval(date, 2, IntervalWeeks)
+		result := mustAddInterval(t, date, 2, IntervalWeeks)
 		mustTimeEqual(t, result, mustParseDate(t, "2024-01-15"))
 	})
 
 	t.Run("adds months", func(t *testing.T) {
 		date := mustParseDate(t, "2024-01-15")
-		result := AddInterval(date, 1, IntervalMonths)
+		result := mustAddInterval(t, date, 1, IntervalMonths)
 		mustTimeEqual(t, result, mustParseDate(t, "2024-02-15"))
 	})
 
 	t.Run("handles month overflow", func(t *testing.T) {
 		date := mustParseDate(t, "2024-01-31")
-		result := AddInterval(date, 1, IntervalMonths)
+		result := mustAddInterval(t, date, 1, IntervalMonths)
 		mustTimeEqual(t, result, mustParseDate(t, "2024-02-29"))
 	})
 
 	t.Run("adds years", func(t *testing.T) {
 		date := mustParseDate(t, "2024-06-01")
-		result := AddInterval(date, 1, IntervalYears)
+		result := mustAddInterval(t, date, 1, IntervalYears)
 		mustTimeEqual(t, result, mustParseDate(t, "2025-06-01"))
 	})
 
 	t.Run("handles leap year", func(t *testing.T) {
 		date := mustParseDate(t, "2024-02-29")
-		result := AddInterval(date, 1, IntervalYears)
+		result := mustAddInterval(t, date, 1, IntervalYears)
 		mustTimeEqual(t, result, mustParseDate(t, "2025-02-28"))
 	})
 
 	t.Run("does not mutate original date", func(t *testing.T) {
 		date := mustParseDate(t, "2024-01-01")
-		_ = AddInterval(date, 5, IntervalDays)
+		_ = mustAddInterval(t, date, 5, IntervalDays)
 		mustTimeEqual(t, date, mustParseDate(t, "2024-01-01"))
+	})
+
+	t.Run("returns error for unknown interval type", func(t *testing.T) {
+		date := mustParseDate(t, "2024-01-01")
+		if _, err := AddInterval(date, 1, IntervalType("fortnights")); err == nil {
+			t.Fatal("expected error for unknown interval type, got nil")
+		}
 	})
 }
 
@@ -72,7 +79,7 @@ func TestGenerateTimeSeries(t *testing.T) {
 	t.Run("generates daily series", func(t *testing.T) {
 		start := mustParseDate(t, "2024-01-01")
 		end := mustParseDate(t, "2024-01-03")
-		result := GenerateTimeSeries(start, end, 1, IntervalDays)
+		result := mustGenerateTimeSeries(t, start, end, 1, IntervalDays)
 
 		if len(result) != 3 {
 			t.Fatalf("got %d items want 3", len(result))
@@ -85,7 +92,7 @@ func TestGenerateTimeSeries(t *testing.T) {
 	t.Run("generates with step greater than 1", func(t *testing.T) {
 		start := mustParseDate(t, "2024-01-01")
 		end := mustParseDate(t, "2024-01-10")
-		result := GenerateTimeSeries(start, end, 3, IntervalDays)
+		result := mustGenerateTimeSeries(t, start, end, 3, IntervalDays)
 
 		if len(result) != 4 {
 			t.Fatalf("got %d items want 4", len(result))
@@ -98,7 +105,7 @@ func TestGenerateTimeSeries(t *testing.T) {
 
 	t.Run("returns single item when start equals end", func(t *testing.T) {
 		date := mustParseDate(t, "2024-01-01")
-		result := GenerateTimeSeries(date, date, 1, IntervalDays)
+		result := mustGenerateTimeSeries(t, date, date, 1, IntervalDays)
 
 		if len(result) != 1 {
 			t.Fatalf("got %d items want 1", len(result))
@@ -107,9 +114,27 @@ func TestGenerateTimeSeries(t *testing.T) {
 	})
 
 	t.Run("returns empty when start greater than end", func(t *testing.T) {
-		result := GenerateTimeSeries(mustParseDate(t, "2024-02-01"), mustParseDate(t, "2024-01-01"), 1, IntervalDays)
+		result := mustGenerateTimeSeries(t, mustParseDate(t, "2024-02-01"), mustParseDate(t, "2024-01-01"), 1, IntervalDays)
 		if len(result) != 0 {
 			t.Fatalf("got %d items want 0", len(result))
+		}
+	})
+
+	t.Run("returns error for non-positive step", func(t *testing.T) {
+		start := mustParseDate(t, "2024-01-01")
+		end := mustParseDate(t, "2024-01-03")
+		for _, step := range []int{0, -1} {
+			if _, err := GenerateTimeSeries(start, end, step, IntervalDays); err == nil {
+				t.Fatalf("expected error for step %d, got nil", step)
+			}
+		}
+	})
+
+	t.Run("returns error for unknown interval type", func(t *testing.T) {
+		start := mustParseDate(t, "2024-01-01")
+		end := mustParseDate(t, "2024-01-03")
+		if _, err := GenerateTimeSeries(start, end, 1, IntervalType("fortnights")); err == nil {
+			t.Fatal("expected error for unknown interval type, got nil")
 		}
 	})
 }
@@ -170,7 +195,7 @@ func TestCreateCycles(t *testing.T) {
 	t.Run("creates daily cycles", func(t *testing.T) {
 		start := mustParseDate(t, "2024-01-01")
 		end := mustParseDate(t, "2024-01-03")
-		result := CreateCycles(start, end, 1, IntervalDays, FactorPlus, 100, "daily", mockGenID)
+		result := mustCreateCycles(t, start, end, 1, IntervalDays, FactorPlus, 100, "daily", mockGenID)
 
 		if len(result) != 3 {
 			t.Fatalf("got %d items want 3", len(result))
@@ -188,7 +213,7 @@ func TestCreateCycles(t *testing.T) {
 	t.Run("creates weekly cycles", func(t *testing.T) {
 		start := mustParseDate(t, "2024-01-01")
 		end := mustParseDate(t, "2024-01-22")
-		result := CreateCycles(start, end, 1, IntervalWeeks, FactorMinus, 50, "weekly", mockGenID)
+		result := mustCreateCycles(t, start, end, 1, IntervalWeeks, FactorMinus, 50, "weekly", mockGenID)
 
 		if len(result) != 4 {
 			t.Fatalf("got %d items want 4", len(result))
@@ -202,7 +227,7 @@ func TestCreateCycles(t *testing.T) {
 	t.Run("creates monthly cycles", func(t *testing.T) {
 		start := mustParseDate(t, "2024-01-15")
 		end := mustParseDate(t, "2024-04-15")
-		result := CreateCycles(start, end, 1, IntervalMonths, FactorPlus, 200, "monthly", mockGenID)
+		result := mustCreateCycles(t, start, end, 1, IntervalMonths, FactorPlus, 200, "monthly", mockGenID)
 
 		if len(result) != 4 {
 			t.Fatalf("got %d items want 4", len(result))
@@ -216,7 +241,7 @@ func TestCreateCycles(t *testing.T) {
 	t.Run("creates yearly cycles", func(t *testing.T) {
 		start := mustParseDate(t, "2020-06-01")
 		end := mustParseDate(t, "2023-06-01")
-		result := CreateCycles(start, end, 1, IntervalYears, FactorPlus, 1000, "yearly", mockGenID)
+		result := mustCreateCycles(t, start, end, 1, IntervalYears, FactorPlus, 1000, "yearly", mockGenID)
 
 		if len(result) != 4 {
 			t.Fatalf("got %d items want 4", len(result))
@@ -230,7 +255,7 @@ func TestCreateCycles(t *testing.T) {
 	t.Run("creates hourly cycles", func(t *testing.T) {
 		start := mustParseDate(t, "2024-01-01T10:00:00")
 		end := mustParseDate(t, "2024-01-01T13:00:00")
-		result := CreateCycles(start, end, 1, IntervalHours, FactorMinus, 25, "hourly", mockGenID)
+		result := mustCreateCycles(t, start, end, 1, IntervalHours, FactorMinus, 25, "hourly", mockGenID)
 
 		if len(result) != 4 {
 			t.Fatalf("got %d items want 4", len(result))
@@ -244,7 +269,7 @@ func TestCreateCycles(t *testing.T) {
 	t.Run("creates minute cycles", func(t *testing.T) {
 		start := mustParseDate(t, "2024-01-01T10:00:00")
 		end := mustParseDate(t, "2024-01-01T10:03:00")
-		result := CreateCycles(start, end, 1, IntervalMinutes, FactorPlus, 5, "minute", mockGenID)
+		result := mustCreateCycles(t, start, end, 1, IntervalMinutes, FactorPlus, 5, "minute", mockGenID)
 
 		if len(result) != 4 {
 			t.Fatalf("got %d items want 4", len(result))
@@ -258,7 +283,7 @@ func TestCreateCycles(t *testing.T) {
 	t.Run("creates second cycles", func(t *testing.T) {
 		start := mustParseDate(t, "2024-01-01T10:00:00")
 		end := mustParseDate(t, "2024-01-01T10:00:02")
-		result := CreateCycles(start, end, 1, IntervalSeconds, FactorPlus, 1, "second", mockGenID)
+		result := mustCreateCycles(t, start, end, 1, IntervalSeconds, FactorPlus, 1, "second", mockGenID)
 
 		if len(result) != 3 {
 			t.Fatalf("got %d items want 3", len(result))
@@ -271,7 +296,7 @@ func TestCreateCycles(t *testing.T) {
 	t.Run("handles step greater than 1", func(t *testing.T) {
 		start := mustParseDate(t, "2024-01-01")
 		end := mustParseDate(t, "2024-01-10")
-		result := CreateCycles(start, end, 3, IntervalDays, FactorPlus, 10, "every3days", mockGenID)
+		result := mustCreateCycles(t, start, end, 3, IntervalDays, FactorPlus, 10, "every3days", mockGenID)
 
 		if len(result) != 4 {
 			t.Fatalf("got %d items want 4", len(result))
@@ -284,7 +309,7 @@ func TestCreateCycles(t *testing.T) {
 
 	t.Run("returns single item when start equals end", func(t *testing.T) {
 		date := mustParseDate(t, "2024-01-01")
-		result := CreateCycles(date, date, 1, IntervalDays, FactorPlus, 50, "single", mockGenID)
+		result := mustCreateCycles(t, date, date, 1, IntervalDays, FactorPlus, 50, "single", mockGenID)
 
 		if len(result) != 1 {
 			t.Fatalf("got %d items want 1", len(result))
@@ -301,7 +326,7 @@ func TestCreateCycles(t *testing.T) {
 
 		start := mustParseDate(t, "2024-01-01")
 		end := mustParseDate(t, "2024-01-03")
-		result := CreateCycles(start, end, 1, IntervalDays, FactorPlus, 10, "test", uniqueGenID)
+		result := mustCreateCycles(t, start, end, 1, IntervalDays, FactorPlus, 10, "test", uniqueGenID)
 
 		seen := map[string]struct{}{}
 		for _, item := range result {
@@ -321,7 +346,7 @@ func TestCreateCycles(t *testing.T) {
 
 		start := mustParseDate(t, "2024-01-31")
 		end := mustParseDate(t, "2024-04-30")
-		result := CreateCycles(start, end, 1, IntervalMonths, FactorPlus, 100, "monthly", genID)
+		result := mustCreateCycles(t, start, end, 1, IntervalMonths, FactorPlus, 100, "monthly", genID)
 
 		if len(result) != 4 {
 			t.Fatalf("got %d items want 4", len(result))
@@ -341,7 +366,7 @@ func TestCreateCycles(t *testing.T) {
 
 		start := mustParseDate(t, "2024-02-29")
 		end := mustParseDate(t, "2026-02-28")
-		result := CreateCycles(start, end, 1, IntervalYears, FactorPlus, 100, "yearly", genID)
+		result := mustCreateCycles(t, start, end, 1, IntervalYears, FactorPlus, 100, "yearly", genID)
 
 		if len(result) != 3 {
 			t.Fatalf("got %d items want 3", len(result))
@@ -349,6 +374,24 @@ func TestCreateCycles(t *testing.T) {
 		mustTimeEqual(t, result[0].Time, mustParseDate(t, "2024-02-29"))
 		mustTimeEqual(t, result[1].Time, mustParseDate(t, "2025-02-28"))
 		mustTimeEqual(t, result[2].Time, mustParseDate(t, "2026-02-28"))
+	})
+
+	t.Run("returns error for non-positive step", func(t *testing.T) {
+		start := mustParseDate(t, "2024-01-01")
+		end := mustParseDate(t, "2024-01-03")
+		for _, step := range []int{0, -1} {
+			if _, err := CreateCycles(start, end, step, IntervalDays, FactorPlus, 10, "test", mockGenID); err == nil {
+				t.Fatalf("expected error for step %d, got nil", step)
+			}
+		}
+	})
+
+	t.Run("returns error for invalid factor", func(t *testing.T) {
+		start := mustParseDate(t, "2024-01-01")
+		end := mustParseDate(t, "2024-01-03")
+		if _, err := CreateCycles(start, end, 1, IntervalDays, Factor("multiply"), 10, "test", mockGenID); err == nil {
+			t.Fatal("expected error for invalid factor, got nil")
+		}
 	})
 }
 
