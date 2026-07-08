@@ -95,10 +95,24 @@ func FindByID(sequence []SeqFactor, id string) (SeqFactor, bool) {
 	return SeqFactor{}, false
 }
 
-// MergeSequences concatenates two sequences.
-func MergeSequences(a, b []SeqFactor) []SeqFactor {
+// MergeSequences concatenates two sequences. It returns an error if an ID
+// appears in both sequences: the merged result would break ID uniqueness,
+// which RemoveFactor, UpdateFactor, FindByID, and Index.Lookup rely on.
+// Duplicates within a single input are the caller's responsibility, matching
+// InsertFactor, which only validates the element it adds.
+func MergeSequences(a, b []SeqFactor) ([]SeqFactor, error) {
+	idsInA := make(map[string]struct{}, len(a))
+	for _, f := range a {
+		idsInA[f.ID] = struct{}{}
+	}
+
 	result := make([]SeqFactor, 0, len(a)+len(b))
 	result = append(result, a...)
-	result = append(result, b...)
-	return result
+	for _, f := range b {
+		if _, dup := idsInA[f.ID]; dup {
+			return nil, fmt.Errorf("duplicate ID %q: present in both sequences", f.ID)
+		}
+		result = append(result, f)
+	}
+	return result, nil
 }

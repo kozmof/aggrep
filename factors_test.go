@@ -131,13 +131,15 @@ func TestUpdateFactor(t *testing.T) {
 	})
 
 	t.Run("updates multiple fields", func(t *testing.T) {
-		result, err := UpdateFactor(seq, "b", SeqFactorUpdate{Tag: strPtr("dining"), Factor: factorPtr(FactorPlus), Value: floatPtr(75)})
+		newTime := mustParseDate(t, "2024-03-01")
+		result, err := UpdateFactor(seq, "b", SeqFactorUpdate{Tag: strPtr("dining"), Time: &newTime, Factor: factorPtr(FactorPlus), Value: floatPtr(75)})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if result[1].Tag != "dining" || result[1].Factor != FactorPlus || result[1].Value != 75 {
 			t.Fatalf("unexpected result %#v", result[1])
 		}
+		mustTimeEqual(t, result[1].Time, newTime)
 	})
 
 	t.Run("returns unchanged copy when ID not found", func(t *testing.T) {
@@ -173,7 +175,10 @@ func TestMergeSequences(t *testing.T) {
 	t.Run("concatenates two sequences", func(t *testing.T) {
 		a := []SeqFactor{makeSeqFactor(t, "a", "rent", "2024-01-01", 100, "")}
 		b := []SeqFactor{makeSeqFactor(t, "b", "food", "2024-02-01", 50, "")}
-		result := MergeSequences(a, b)
+		result, err := MergeSequences(a, b)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
 
 		if len(result) != 2 || result[0].ID != "a" || result[1].ID != "b" {
 			t.Fatalf("unexpected result %#v", result)
@@ -182,7 +187,15 @@ func TestMergeSequences(t *testing.T) {
 
 	t.Run("merging with empty array returns copy of the other", func(t *testing.T) {
 		a := []SeqFactor{makeSeqFactor(t, "a", "rent", "2024-01-01", 100, "")}
-		if len(MergeSequences(a, nil)) != 1 || len(MergeSequences(nil, a)) != 1 {
+		left, err := MergeSequences(a, nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		right, err := MergeSequences(nil, a)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(left) != 1 || len(right) != 1 {
 			t.Fatalf("unexpected merge length")
 		}
 	})
@@ -190,9 +203,51 @@ func TestMergeSequences(t *testing.T) {
 	t.Run("does not mutate the original arrays", func(t *testing.T) {
 		a := []SeqFactor{makeSeqFactor(t, "a", "rent", "2024-01-01", 100, "")}
 		b := []SeqFactor{makeSeqFactor(t, "b", "food", "2024-02-01", 50, "")}
-		_ = MergeSequences(a, b)
+		_, _ = MergeSequences(a, b)
 		if len(a) != 1 || len(b) != 1 {
 			t.Fatalf("input arrays mutated")
+		}
+	})
+
+	t.Run("returns error when an ID exists in both sequences", func(t *testing.T) {
+		a := []SeqFactor{makeSeqFactor(t, "dup", "rent", "2024-01-01", 100, "")}
+		b := []SeqFactor{makeSeqFactor(t, "dup", "food", "2024-02-01", 50, "")}
+		_, err := MergeSequences(a, b)
+		if err == nil {
+			t.Fatalf("expected error for duplicate ID across sequences")
+		}
+	})
+}
+
+func TestFindByID(t *testing.T) {
+	seq := []SeqFactor{
+		makeSeqFactor(t, "a", "rent", "2024-01-01", 100, ""),
+		makeSeqFactor(t, "b", "food", "2024-01-15", 50, FactorMinus),
+	}
+
+	t.Run("returns the factor and true when found", func(t *testing.T) {
+		got, ok := FindByID(seq, "b")
+		if !ok {
+			t.Fatalf("expected to find ID %q", "b")
+		}
+		if got.Tag != "food" || got.Value != 50 || got.Factor != FactorMinus {
+			t.Fatalf("unexpected result %#v", got)
+		}
+	})
+
+	t.Run("returns zero value and false when not found", func(t *testing.T) {
+		got, ok := FindByID(seq, "nonexistent")
+		if ok {
+			t.Fatalf("expected not found, got %#v", got)
+		}
+		if got != (SeqFactor{}) {
+			t.Fatalf("expected zero value, got %#v", got)
+		}
+	})
+
+	t.Run("returns false on an empty sequence", func(t *testing.T) {
+		if _, ok := FindByID(nil, "a"); ok {
+			t.Fatalf("expected not found on nil sequence")
 		}
 	})
 }

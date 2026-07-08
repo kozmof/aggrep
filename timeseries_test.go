@@ -443,6 +443,49 @@ func TestBucketStartWeeksEpochAligned(t *testing.T) {
 	})
 }
 
+func TestBucketStartHours(t *testing.T) {
+	t.Run("step=3: hours align within the day", func(t *testing.T) {
+		g := TimeGrouping{Step: 3, IntervalType: IntervalHours}
+		got, err := bucketStart(mustParseDate(t, "2024-06-15T14:30:45"), g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		mustTimeEqual(t, got, mustParseDate(t, "2024-06-15T12:00:00"))
+	})
+
+	t.Run("step=7: buckets restart at each midnight", func(t *testing.T) {
+		g := TimeGrouping{Step: 7, IntervalType: IntervalHours}
+		got, err := bucketStart(mustParseDate(t, "2024-06-15T23:59:59"), g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		// Buckets start at hours 0, 7, 14, 21; hour 23 falls in the shorter
+		// final bucket that begins at 21:00.
+		mustTimeEqual(t, got, mustParseDate(t, "2024-06-15T21:00:00"))
+	})
+}
+
+func TestBucketStartYears(t *testing.T) {
+	t.Run("step=1: bucket is Jan 1 of the same year", func(t *testing.T) {
+		g := TimeGrouping{Step: 1, IntervalType: IntervalYears}
+		got, err := bucketStart(mustParseDate(t, "2024-06-15T14:30:45"), g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		mustTimeEqual(t, got, mustParseDate(t, "2024-01-01"))
+	})
+
+	t.Run("step=5: buckets align from year 1", func(t *testing.T) {
+		g := TimeGrouping{Step: 5, IntervalType: IntervalYears}
+		got, err := bucketStart(mustParseDate(t, "2024-06-15"), g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		// Buckets start at years 1, 6, ..., 2021, 2026; 2024 falls in 2021.
+		mustTimeEqual(t, got, mustParseDate(t, "2021-01-01"))
+	})
+}
+
 func TestBucketStartDST(t *testing.T) {
 	loc, err := time.LoadLocation("America/New_York")
 	if err != nil {

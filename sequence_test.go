@@ -155,6 +155,16 @@ func TestAccumulateSequence(t *testing.T) {
 		}
 	})
 
+	t.Run("returns error for invalid factor in sequence", func(t *testing.T) {
+		sequence := []SeqFactor{
+			{ID: "1", Tag: "a", Time: mustParseDate(t, "2024-01-01"), Factor: Factor("bad"), Value: 10},
+		}
+		_, err := AccumulateSequence(sequence, 0)
+		if err == nil {
+			t.Fatalf("expected error for invalid factor in sequence")
+		}
+	})
+
 	t.Run("does not mutate input sequence", func(t *testing.T) {
 		sequence := []SeqFactor{
 			{ID: "1", Tag: "a", Time: mustParseDate(t, "2024-01-02"), Factor: FactorPlus, Value: 10},

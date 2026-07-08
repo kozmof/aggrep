@@ -58,6 +58,16 @@ func TestAggregate(t *testing.T) {
 	if len(accum[2].Breakdown["other tag"].IDs) != 1 || accum[2].Breakdown["other tag"].IDs[0] != "5" {
 		t.Fatalf("accum[2].breakdown[other tag].ids got %#v want [5]", accum[2].Breakdown["other tag"].IDs)
 	}
+
+	t.Run("returns error for invalid factor in sequence", func(t *testing.T) {
+		bad := []SeqFactor{
+			{ID: "1", Tag: "test", Time: today, Factor: Factor("bad"), Value: 4},
+		}
+		_, err := Aggregate(bad, 0, nil)
+		if err == nil {
+			t.Fatalf("expected error for invalid factor in sequence")
+		}
+	})
 }
 
 func TestAggregateByInterval(t *testing.T) {

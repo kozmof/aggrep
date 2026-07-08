@@ -76,6 +76,8 @@ func main() {
 ### Sequence editing
 
 - `InsertFactor`, `RemoveFactor`, `UpdateFactor`, `MergeSequences`, `FindByID`
+  — `InsertFactor` and `MergeSequences` return an error rather than produce a
+  sequence with duplicate IDs
 - `BuildIndex` / `Index.Lookup` — O(1) lookup by ID, rebuilt after any change
 
 ### Tags
