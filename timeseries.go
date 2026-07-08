@@ -78,9 +78,16 @@ func AddInterval(date time.Time, step int, intervalType IntervalType) time.Time 
 
 // bucketStart returns the start of the bucket that date falls into for the given grouping.
 //
-// IntervalDays and IntervalWeeks use epoch-aligned buckets (anchored at 1970-01-01 UTC
-// in the date's location) so that bucket boundaries are consistent across month and
-// year boundaries regardless of step size.
+// IntervalDays and IntervalWeeks use epoch-aligned buckets (anchored at 1970-01-01,
+// a Thursday) so that bucket boundaries are consistent across month and year
+// boundaries regardless of step size. Day counting is done on the calendar date in
+// the event's location, so DST transitions (23- and 25-hour days) and pre-1970
+// dates bucket correctly.
+//
+// The other units align within their parent unit: seconds/minutes/hours buckets
+// restart at each minute/hour/day, and months restart at each year. A step that
+// does not divide the parent evenly (e.g. 7 hours, 5 months) therefore yields a
+// shorter final bucket before each restart.
 func bucketStart(date time.Time, grouping TimeGrouping) (time.Time, error) {
 	if err := grouping.validate(); err != nil {
 		return time.Time{}, err
@@ -97,17 +104,11 @@ func bucketStart(date time.Time, grouping TimeGrouping) (time.Time, error) {
 		hour := date.Hour() - date.Hour()%grouping.Step
 		return time.Date(date.Year(), date.Month(), date.Day(), hour, 0, 0, 0, date.Location()), nil
 	case IntervalDays:
-		epoch := time.Date(1970, 1, 1, 0, 0, 0, 0, date.Location())
-		daysSinceEpoch := int(date.Sub(epoch) / (24 * time.Hour))
-		bucketDay := (daysSinceEpoch / grouping.Step) * grouping.Step
-		s := epoch.AddDate(0, 0, bucketDay)
-		return time.Date(s.Year(), s.Month(), s.Day(), 0, 0, 0, 0, date.Location()), nil
+		bucketDay := floorDiv(daysSinceEpoch(date), grouping.Step) * grouping.Step
+		return dateFromEpochDays(bucketDay, date.Location()), nil
 	case IntervalWeeks:
-		epoch := time.Date(1970, 1, 1, 0, 0, 0, 0, date.Location())
-		daysSinceEpoch := int(date.Sub(epoch) / (24 * time.Hour))
-		bucketWeek := (daysSinceEpoch / 7 / grouping.Step) * grouping.Step
-		s := epoch.AddDate(0, 0, bucketWeek*7)
-		return time.Date(s.Year(), s.Month(), s.Day(), 0, 0, 0, 0, date.Location()), nil
+		bucketWeek := floorDiv(floorDiv(daysSinceEpoch(date), 7), grouping.Step) * grouping.Step
+		return dateFromEpochDays(bucketWeek*7, date.Location()), nil
 	case IntervalMonths:
 		month := ((int(date.Month()) - 1) / grouping.Step * grouping.Step) + 1
 		return time.Date(date.Year(), time.Month(month), 1, 0, 0, 0, 0, date.Location()), nil
@@ -117,6 +118,32 @@ func bucketStart(date time.Time, grouping TimeGrouping) (time.Time, error) {
 	default:
 		return time.Time{}, fmt.Errorf("unknown interval type: %q", grouping.IntervalType)
 	}
+}
+
+// daysSinceEpoch returns the number of civil days between 1970-01-01 and date's
+// calendar date in its location. The count is taken from the calendar date alone
+// (re-anchored at midnight UTC), never from elapsed duration, so DST transitions
+// and pre-epoch dates cannot skew it. Negative for dates before 1970-01-01.
+func daysSinceEpoch(date time.Time) int {
+	d := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, time.UTC)
+	return int(d.Unix() / 86400)
+}
+
+// dateFromEpochDays returns midnight of the calendar date that is days civil days
+// after 1970-01-01, in loc.
+func dateFromEpochDays(days int, loc *time.Location) time.Time {
+	d := time.Unix(int64(days)*86400, 0).UTC()
+	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc)
+}
+
+// floorDiv returns a/b rounded toward negative infinity. Go's / truncates toward
+// zero, which would misalign epoch-relative buckets for pre-1970 dates.
+func floorDiv(a, b int) int {
+	q := a / b
+	if a%b != 0 && (a < 0) != (b < 0) {
+		q--
+	}
+	return q
 }
 
 func addMonthsWithOverflowClamp(date time.Time, step int) time.Time {

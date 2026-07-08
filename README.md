@@ -92,9 +92,15 @@ func main() {
   on a day the target month does not have is clamped to that month's last day, and
   the clamped day anchors later steps. See the `AddInterval` doc comment for the
   exact rule.
+- Bucket alignment — day and week buckets are anchored at 1970-01-01 and follow
+  the calendar date in each event's location, so they stay correct across DST
+  transitions and for pre-1970 dates. Second, minute, and hour buckets restart at
+  each minute, hour, and day, and month buckets restart at each year; a step that
+  does not divide its parent unit evenly (e.g. 7 hours, 5 months) yields a shorter
+  final bucket before each restart.
 - Floating point — values are `float64` and summed with ordinary floating-point
   arithmetic. For exact monetary totals, scale to integer minor units such as cents.
 
 ## License
 
-See [LICENCE](LICENCE).
+See [LICENSE](LICENSE).

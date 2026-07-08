@@ -3,6 +3,7 @@ package aggrett
 import (
 	"fmt"
 	"testing"
+	"time"
 )
 
 func TestAddInterval(t *testing.T) {
@@ -395,6 +396,82 @@ func TestBucketStartWeeksEpochAligned(t *testing.T) {
 		d2, _ := bucketStart(mustParseDate(t, "2025-01-03"), g)
 		if d1.Equal(d2) {
 			t.Fatalf("expected different buckets: both got %s", d1)
+		}
+	})
+}
+
+func TestBucketStartDST(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("tzdata unavailable: %v", err)
+	}
+	g := TimeGrouping{Step: 1, IntervalType: IntervalDays}
+
+	t.Run("day after spring forward buckets to its own midnight", func(t *testing.T) {
+		// 2026-03-08 has only 23 hours in New York; duration-based day
+		// counting would push 2026-03-09 00:30 into the 03-08 bucket.
+		date := time.Date(2026, 3, 9, 0, 30, 0, 0, loc)
+		got, err := bucketStart(date, g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		mustTimeEqual(t, got, time.Date(2026, 3, 9, 0, 0, 0, 0, loc))
+	})
+
+	t.Run("day after fall back buckets to its own midnight", func(t *testing.T) {
+		// 2026-11-01 has 25 hours in New York.
+		date := time.Date(2026, 11, 2, 23, 30, 0, 0, loc)
+		got, err := bucketStart(date, g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		mustTimeEqual(t, got, time.Date(2026, 11, 2, 0, 0, 0, 0, loc))
+	})
+}
+
+func TestBucketStartPreEpoch(t *testing.T) {
+	t.Run("day buckets before 1970 align below the date", func(t *testing.T) {
+		g := TimeGrouping{Step: 3, IntervalType: IntervalDays}
+		date := mustParseDate(t, "1969-12-30T05:00:00")
+		got, err := bucketStart(date, g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		// 1969-12-30 is day -2; the 3-day bucket floor is day -3.
+		mustTimeEqual(t, got, mustParseDate(t, "1969-12-29"))
+	})
+
+	t.Run("week buckets before 1970 align below the date", func(t *testing.T) {
+		g := TimeGrouping{Step: 1, IntervalType: IntervalWeeks}
+		date := mustParseDate(t, "1969-12-28")
+		got, err := bucketStart(date, g)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		// Weeks are anchored at 1970-01-01 (a Thursday); the prior week
+		// starts 1969-12-25.
+		mustTimeEqual(t, got, mustParseDate(t, "1969-12-25"))
+	})
+
+	t.Run("bucket start is never after the event", func(t *testing.T) {
+		steps := []TimeGrouping{
+			{Step: 1, IntervalType: IntervalDays},
+			{Step: 3, IntervalType: IntervalDays},
+			{Step: 1, IntervalType: IntervalWeeks},
+			{Step: 2, IntervalType: IntervalWeeks},
+		}
+		dates := []string{"1969-12-30T05:00:00", "1969-07-20", "1900-01-01", "2024-02-29"}
+		for _, g := range steps {
+			for _, s := range dates {
+				date := mustParseDate(t, s)
+				got, err := bucketStart(date, g)
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if got.After(date) {
+					t.Fatalf("bucket start %s is after event %s (grouping %+v)", got, date, g)
+				}
+			}
 		}
 	})
 }
