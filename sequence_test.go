@@ -3,6 +3,7 @@ package aggrett
 import (
 	"math"
 	"testing"
+	"time"
 )
 
 func TestAccumulate(t *testing.T) {
@@ -68,6 +69,15 @@ func TestAccumulate(t *testing.T) {
 		}
 		if _, err := Accumulate(FactorPlus, 10, math.Inf(1)); err == nil {
 			t.Fatalf("expected error for non-finite value")
+		}
+	})
+
+	t.Run("returns error when result is non-finite", func(t *testing.T) {
+		if _, err := Accumulate(FactorPlus, math.MaxFloat64, math.MaxFloat64); err == nil {
+			t.Fatalf("expected error for overflowing plus result")
+		}
+		if _, err := Accumulate(FactorMinus, -math.MaxFloat64, math.MaxFloat64); err == nil {
+			t.Fatalf("expected error for overflowing minus result")
 		}
 	})
 }
@@ -177,6 +187,17 @@ func TestAccumulateSequence(t *testing.T) {
 		}
 	})
 
+	t.Run("returns error when running total overflows", func(t *testing.T) {
+		sequence := []SeqFactor{
+			{ID: "1", Tag: "a", Time: mustParseDate(t, "2024-01-01"), Factor: FactorPlus, Value: math.MaxFloat64},
+			{ID: "2", Tag: "a", Time: mustParseDate(t, "2024-01-02"), Factor: FactorPlus, Value: math.MaxFloat64},
+		}
+		_, err := AccumulateSequence(sequence, 0)
+		if err == nil {
+			t.Fatalf("expected error for overflowing running total")
+		}
+	})
+
 	t.Run("does not mutate input sequence", func(t *testing.T) {
 		sequence := []SeqFactor{
 			{ID: "1", Tag: "a", Time: mustParseDate(t, "2024-01-02"), Factor: FactorPlus, Value: 10},
@@ -261,6 +282,45 @@ func TestAccumulateSequenceByInterval(t *testing.T) {
 		mustTimeEqual(t, result[1].Time, mustParseDate(t, "2024-01-02"))
 		if result[0].Store != 8 || result[1].Store != 13 {
 			t.Fatalf("unexpected stores %#v", []float64{result[0].Store, result[1].Store})
+		}
+	})
+
+	t.Run("orders mixed-location buckets by computed bucket start", func(t *testing.T) {
+		tokyo, err := time.LoadLocation("Asia/Tokyo")
+		if err != nil {
+			t.Skipf("tzdata unavailable: %v", err)
+		}
+		sequence := []SeqFactor{
+			{
+				ID:     "utc-late",
+				Tag:    "a",
+				Time:   time.Date(2024, 1, 1, 23, 30, 0, 0, time.UTC),
+				Factor: FactorPlus,
+				Value:  10,
+			},
+			{
+				ID:     "tokyo-early",
+				Tag:    "a",
+				Time:   time.Date(2024, 1, 2, 0, 30, 0, 0, tokyo),
+				Factor: FactorPlus,
+				Value:  5,
+			},
+		}
+
+		result, err := AccumulateSequenceByInterval(sequence, 0, 1, IntervalDays)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(result) != 2 {
+			t.Fatalf("got %d buckets want 2", len(result))
+		}
+		mustTimeEqual(t, result[0].Time, time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
+		mustTimeEqual(t, result[1].Time, time.Date(2024, 1, 2, 0, 0, 0, 0, tokyo))
+		if result[0].IDs[0] != "utc-late" || result[0].Store != 10 {
+			t.Fatalf("unexpected first bucket %#v", result[0])
+		}
+		if result[1].IDs[0] != "tokyo-early" || result[1].Store != 15 {
+			t.Fatalf("unexpected second bucket %#v", result[1])
 		}
 	})
 

@@ -11,6 +11,11 @@ type timeGroup struct {
 	Factors []SeqFactor
 }
 
+type factorTimeGroup struct {
+	Time   time.Time
+	Factor SeqFactor
+}
+
 // Accumulate applies a factor to a previous value.
 func Accumulate(factor Factor, prevValue, value float64) (float64, error) {
 	if !isFiniteFloat64(prevValue) {
@@ -19,30 +24,29 @@ func Accumulate(factor Factor, prevValue, value float64) (float64, error) {
 	if !isFiniteFloat64(value) {
 		return 0, fmt.Errorf("value must be finite: %v", value)
 	}
+	var result float64
 	switch factor {
 	case FactorPlus:
-		return prevValue + value, nil
+		result = prevValue + value
 	case FactorMinus:
-		return prevValue - value, nil
+		result = prevValue - value
 	default:
 		return 0, fmt.Errorf("unknown factor type: %q", factor)
 	}
+	if !isFiniteFloat64(result) {
+		return 0, fmt.Errorf("accumulated value must be finite: %v", result)
+	}
+	return result, nil
 }
 
-// groupByTime copies sequence, sorts by time, and groups either exact timestamps or interval buckets.
+// groupByTime copies sequence, sorts by output time, and groups either exact timestamps or interval buckets.
 func groupByTime(sequence []SeqFactor, grouping *TimeGrouping) ([]timeGroup, error) {
 	if len(sequence) == 0 {
 		return nil, nil
 	}
-	sorted := make([]SeqFactor, len(sequence))
-	copy(sorted, sequence)
-	sort.SliceStable(sorted, func(i, j int) bool {
-		return sorted[i].Time.Before(sorted[j].Time)
-	})
 
-	var groups []timeGroup
-	var current timeGroup
-	for _, f := range sorted {
+	grouped := make([]factorTimeGroup, 0, len(sequence))
+	for _, f := range sequence {
 		groupTime := f.Time
 		if grouping != nil {
 			var err error
@@ -51,6 +55,21 @@ func groupByTime(sequence []SeqFactor, grouping *TimeGrouping) ([]timeGroup, err
 				return nil, err
 			}
 		}
+		grouped = append(grouped, factorTimeGroup{Time: groupTime, Factor: f})
+	}
+
+	sort.SliceStable(grouped, func(i, j int) bool {
+		if !grouped[i].Time.Equal(grouped[j].Time) {
+			return grouped[i].Time.Before(grouped[j].Time)
+		}
+		return grouped[i].Factor.Time.Before(grouped[j].Factor.Time)
+	})
+
+	var groups []timeGroup
+	var current timeGroup
+	for _, item := range grouped {
+		groupTime := item.Time
+		f := item.Factor
 
 		if len(current.Factors) == 0 {
 			current = timeGroup{Time: groupTime, Factors: []SeqFactor{f}}
@@ -71,12 +90,12 @@ func groupByTime(sequence []SeqFactor, grouping *TimeGrouping) ([]timeGroup, err
 	return append(groups, current), nil
 }
 
-// AccumulateSequence sorts by time and accumulates values into time buckets.
+// AccumulateSequence sorts by factor time and accumulates values into time buckets.
 func AccumulateSequence(sequence []SeqFactor, baseValue float64) ([]AccumCore, error) {
 	return accumulateSequence(sequence, baseValue, nil)
 }
 
-// AccumulateSequenceByInterval sorts by time and accumulates values into interval buckets.
+// AccumulateSequenceByInterval orders factors by interval bucket time and accumulates values into buckets.
 // Result times are the start of each bucket.
 func AccumulateSequenceByInterval(sequence []SeqFactor, baseValue float64, step int, intervalType IntervalType) ([]AccumCore, error) {
 	return accumulateSequence(sequence, baseValue, &TimeGrouping{

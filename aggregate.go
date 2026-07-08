@@ -6,7 +6,7 @@ func Aggregate(sequence []SeqFactor, baseValue float64, filter []string) ([]Accu
 	return aggregate(sequence, baseValue, filter, nil)
 }
 
-// AggregateByInterval groups factors into interval buckets and returns running totals with per-bucket breakdown.
+// AggregateByInterval orders factors by interval bucket time and returns running totals with per-bucket breakdown.
 // Result times are the start of each bucket.
 func AggregateByInterval(sequence []SeqFactor, baseValue float64, filter []string, step int, intervalType IntervalType) ([]Accum, error) {
 	return aggregate(sequence, baseValue, filter, &TimeGrouping{
