@@ -4,11 +4,10 @@ aggrett is a small Go library that turns tagged, time-stamped value changes into
 running totals. It can group those changes into time buckets and break each total
 down by tag.
 
-It has no dependencies. Functions never mutate their input slices and return new
-slices for sequence edits, so they are safe to call concurrently as long as
-callers do not mutate shared inputs during a call. Callback-based APIs such as
-`CreateCycles` also depend on the caller-provided callback being safe for the
-way it is used.
+It has no dependencies. Functions never mutate their input slices, and sequence
+edits return new slices. Concurrent calls are safe as long as callers do not
+mutate shared inputs during a call. APIs that take a callback, such as
+`CreateCycles`, are only as safe as the callback you pass.
 
 ## Install
 
@@ -78,13 +77,13 @@ func main() {
 
 ### Sequence editing
 
-- `InsertFactor`, `RemoveFactor`, `UpdateFactor`, `MergeSequences`, `FindByID`
-  — `InsertFactor` and `MergeSequences` return an error rather than produce a
-  sequence with duplicate IDs
+- `InsertFactor`, `RemoveFactor`, `UpdateFactor`, `MergeSequences`, `FindByID`.
+  `InsertFactor` and `MergeSequences` return an error rather than produce a
+  sequence with duplicate IDs.
 - `ValidateSequence` — checks externally sourced data for valid factors, finite
   values, non-empty IDs, and duplicate IDs
-- `BuildIndex` / `BuildIndexStrict` / `Index.Lookup` — O(1) lookup by ID,
-  rebuilt after any change
+- `BuildIndex` / `BuildIndexStrict` / `Index.Lookup` — O(1) lookup by ID.
+  Rebuild the index after any change to the sequence.
 
 ### Tags
 
@@ -93,8 +92,8 @@ func main() {
 ### Time
 
 - `GenerateTimeSeries`, `GenerateTimeSeriesWithLimit`, `CreateCycles`,
-  `CreateCyclesWithLimit`, `SliceByTimeRange`, `AddInterval`
-  — `CreateCycles` returns an error if its ID generator repeats an ID
+  `CreateCyclesWithLimit`, `SliceByTimeRange`, `AddInterval`.
+  `CreateCycles` returns an error if its ID generator repeats an ID.
 
 ## Notes
 
@@ -105,7 +104,7 @@ func main() {
 - Bucket alignment — day and week buckets are anchored at 1970-01-01 and follow
   the calendar date in each event's location, so they stay correct across DST
   transitions and for pre-1970 dates. Second, minute, and hour buckets restart at
-  each minute, hour, and day, and month buckets restart at each year; a step that
+  each minute, hour, and day, and month buckets restart at each year. A step that
   does not divide its parent unit evenly (e.g. 7 hours, 5 months) yields a shorter
   final bucket before each restart.
 - Floating point — values are `float64` and summed with ordinary floating-point
