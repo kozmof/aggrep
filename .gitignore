@@ -27,6 +27,7 @@ node_modules/
 *.sw?
 
 .claude/
+.codex/
 
 .devcontainer/
 .npm-cache/
