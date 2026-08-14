@@ -1,5 +1,7 @@
 package aggrett
 
+import "fmt"
+
 // Aggregate groups factors by exact time and returns running totals with per-time breakdown.
 // If filter is empty, all tags are included. Otherwise only listed tags are included.
 func Aggregate(sequence []SeqFactor, baseValue float64, filter []string) ([]Accum, error) {
@@ -22,6 +24,9 @@ func AggregateByGrouping(sequence []SeqFactor, baseValue float64, filter []strin
 }
 
 func aggregate(sequence []SeqFactor, baseValue float64, filter []string, grouping *TimeGrouping) ([]Accum, error) {
+	if !isFiniteFloat64(baseValue) {
+		return nil, fmt.Errorf("base value must be finite: %v", baseValue)
+	}
 	filtered := sequence
 	if len(filter) > 0 {
 		filtered = FilterByTag(sequence, filter)

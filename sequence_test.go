@@ -212,6 +212,14 @@ func TestAccumulateSequence(t *testing.T) {
 	})
 }
 
+func TestAccumulateSequenceRejectsNonFiniteBaseForEmptySequence(t *testing.T) {
+	for _, base := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		if _, err := AccumulateSequence(nil, base); err == nil {
+			t.Fatalf("AccumulateSequence(nil, %v) returned nil error", base)
+		}
+	}
+}
+
 func TestAccumulateSequenceByInterval(t *testing.T) {
 	t.Run("groups factors into 15 second buckets", func(t *testing.T) {
 		sequence := []SeqFactor{

@@ -9,6 +9,8 @@ edits return new slices. Concurrent calls are safe as long as callers do not
 mutate shared inputs during a call. APIs that take a callback, such as
 `CreateCycles`, are only as safe as the callback you pass.
 
+aggrett requires Go 1.22 or newer. Supported Go releases are checked in CI.
+
 ## Install
 
 ```sh

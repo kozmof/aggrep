@@ -111,6 +111,9 @@ func AccumulateSequenceByGrouping(sequence []SeqFactor, baseValue float64, group
 }
 
 func accumulateSequence(sequence []SeqFactor, baseValue float64, grouping *TimeGrouping) ([]AccumCore, error) {
+	if !isFiniteFloat64(baseValue) {
+		return nil, fmt.Errorf("base value must be finite: %v", baseValue)
+	}
 	groups, err := groupByTime(sequence, grouping)
 	if err != nil {
 		return nil, err

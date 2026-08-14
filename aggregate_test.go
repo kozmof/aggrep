@@ -1,6 +1,9 @@
 package aggrett
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestAggregate(t *testing.T) {
 	yesterday := mustParseDate(t, "2024-01-01")
@@ -68,6 +71,15 @@ func TestAggregate(t *testing.T) {
 			t.Fatalf("expected error for invalid factor in sequence")
 		}
 	})
+}
+
+func TestAggregateRejectsNonFiniteBaseWhenFilterProducesNoFactors(t *testing.T) {
+	seq := []SeqFactor{makeSeqFactor(t, "1", "salary", "2024-01-01", 10, FactorPlus)}
+	for _, base := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		if _, err := Aggregate(seq, base, []string{"missing"}); err == nil {
+			t.Fatalf("Aggregate with base %v returned nil error", base)
+		}
+	}
 }
 
 func TestAggregateByInterval(t *testing.T) {
