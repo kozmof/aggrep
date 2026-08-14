@@ -30,3 +30,4 @@ node_modules/
 
 .devcontainer/
 .npm-cache/
+.go-cache/
