@@ -1,8 +1,8 @@
 # aggrett
 
-aggrett is a small Go library that turns tagged, time-stamped value changes into
-running totals. It can group those changes into time buckets and break each total
-down by tag.
+aggrett is a small Go library for calculating running totals from tagged,
+time-stamped value changes. It can group changes into time buckets and show how
+each tag contributed to a bucket.
 
 It has no dependencies. Functions never mutate their input slices, and sequence
 edits return new slices. Concurrent calls are safe as long as callers do not
@@ -19,18 +19,18 @@ go get github.com/kozmof/aggrett
 
 ## Concepts
 
-- `SeqFactor` — one change. A `Value` is added (`FactorPlus`) or removed
-  (`FactorMinus`) from a running store at a given `Time`, labelled with a `Tag`
-  and a unique `ID`.
+- `SeqFactor` — one change. A `Value` is added (`FactorPlus`) to or subtracted
+  (`FactorMinus`) from a running total at a given `Time`. A `Tag` groups related
+  changes, and an `ID` identifies each change.
 - `AccumCore` / `Accum` — an accumulated store value at a point in time. `Accum`
-  also carries the tags and a per-tag `Breakdown` for that entry.
+  also includes the tags and each tag's net change in `Breakdown`.
 - `TimeGrouping` — a `Step` and an `IntervalType` from seconds to years, used to
   collapse factors into buckets. Result times are the start of each bucket.
 
 ## Quick start
 
-This example builds a short sequence, prints the running total at each change,
-then rolls the same data up by month.
+This example builds a short sequence, prints the running total at each timestamp,
+then groups the same data by month.
 
 ```go
 package main
@@ -109,8 +109,8 @@ func main() {
   each minute, hour, and day, and month buckets restart at each year. A step that
   does not divide its parent unit evenly (e.g. 7 hours, 5 months) yields a shorter
   final bucket before each restart.
-- Floating point — values are `float64` and summed with ordinary floating-point
-  arithmetic. For exact monetary totals, scale to integer minor units such as cents.
+- Floating point — values are `float64` and use ordinary floating-point
+  arithmetic. For exact monetary totals, use integer minor units such as cents.
 - Generated series limits — allocation-based APIs cap generated points at
   `MaxGeneratedTimeSeriesPoints` by default. Use the `WithLimit` variants to set
   a smaller per-call cap.
